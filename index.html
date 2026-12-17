@@ -315,6 +315,9 @@ body{margin:0}
 .fcard.duo .nm{font-size:clamp(20px,2vw,26px)}
 @media (max-width:860px){.fgrid{grid-template-columns:1fr 1fr}.fcard.duo{grid-column:1/-1;aspect-ratio:4/5}}
 @media (max-width:520px){.fgrid{grid-template-columns:1fr}}
+@media (min-width:721px){.hx .bot{display:grid;grid-template-columns:1fr auto 1fr}.hx .scr{border:0}}
+.hx .scr:empty{display:none}
+@media (min-width:721px){.hx .scr:empty{display:block}}
 </style>
 </head>
 <body>
@@ -353,7 +356,7 @@ body{margin:0}
             <a class="btn p" href="https://wa.me/919718088126?text=Hi%20Faizan%2C%20I%27d%20like%20to%20book%20a%20call%20about%20a%20video%20project." target="_blank" rel="noopener">Book a call <span class="ar">↗</span></a>
             <a class="btn" href="#intro">Watch intro</a>
           </div>
-          <div class="scr">Hold &amp; drag to rotate</div>
+          <div class="scr" aria-hidden="true"></div>
         </div>
       </div>
     </div>
