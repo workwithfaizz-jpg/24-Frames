@@ -279,7 +279,7 @@ body{margin:0}
 .cam3d canvas{position:absolute;inset:0;width:100%;height:100%;display:block;cursor:grab;touch-action:pan-y}
 .cam3d canvas.grab{cursor:grabbing}
 .hx .scr{display:flex;align-items:center;gap:8px}
-.cam3d .fb{position:absolute;inset:0;background:#07080b url(hero-fallback.jpg) center/cover no-repeat;opacity:0;transition:opacity .6s}
+.cam3d .fb{position:absolute;inset:0;pointer-events:none;background:#07080b url(hero-fallback.jpg) center/cover no-repeat;opacity:0;transition:opacity .6s}
 .cam3d.nogl .fb{opacity:1}
 .hx{position:absolute;inset:0;pointer-events:none;display:flex;flex-direction:column;justify-content:space-between;padding:104px max(20px,4vw) 28px;transition:opacity .4s}
 .hx .t{text-align:center;opacity:0;transform:translateY(14px);transition:opacity 1.1s cubic-bezier(.2,.8,.2,1),transform 1.1s cubic-bezier(.2,.8,.2,1)}
