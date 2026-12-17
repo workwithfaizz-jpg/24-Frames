@@ -19,12 +19,12 @@ export function buildScene(canvas, opts = {}) {
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
   const scene = new THREE.Scene();
-  scene.fog = new THREE.Fog(BG, 16, 34);
+  scene.fog = new THREE.Fog(BG, 26, 60);
 
   function canvasTex(w, h, draw, srgb = true) {
     const c = document.createElement('canvas'); c.width = w; c.height = h;
     const g = c.getContext('2d'); draw(g, w, h);
-    const t = new THREE.CanvasTexture(c); if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
+    const t = new THREE.CanvasTexture(c); if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 16; return t;
   }
   function noiseTex(size, base, amp, rep) {
     const t = canvasTex(size, size, (g, w, h) => {
@@ -51,12 +51,7 @@ export function buildScene(canvas, opts = {}) {
   scene.environment = pmrem.fromScene(envScene, 0.02).texture;
   scene.environmentIntensity = 1.0;
 
-  scene.background = canvasTex(1024, 1024, (g, w, h) => {
-    g.fillStyle = BG; g.fillRect(0, 0, w, h);
-    const gr = g.createRadialGradient(w * 0.5, h * 0.42, 0, w * 0.5, h * 0.42, w * 0.62);
-    gr.addColorStop(0, '#1d1a17'); gr.addColorStop(0.45, '#0f0f11'); gr.addColorStop(1, BG);
-    g.fillStyle = gr; g.fillRect(0, 0, w, h);
-  });
+  scene.background = new THREE.Color(BG);
 
   const cam = new THREE.PerspectiveCamera(28, 1, 0.05, 100);
 
@@ -106,7 +101,8 @@ export function buildScene(canvas, opts = {}) {
   rbox(2.0, 1.8, 0.2, 0.07, plate, 0, 0, 1.18);
   add(new THREE.BoxGeometry(2.0, 1.78, 0.025), amber, 0, 0, 1.06);
   rbox(2.0, 1.8, 0.16, 0.07, plate, 0, 0, -1.18);
-  const sidePanel = canvasTex(1400, 900, (g, w, h) => {
+  const sidePanel = canvasTex(2800, 1800, (g, w, h) => {
+    g.scale(2, 2); w /= 2; h /= 2;
     g.fillStyle = '#16171a'; g.fillRect(0, 0, w, h);
     g.fillStyle = '#f0a83c'; g.beginPath(); g.roundRect(110, 330, 190, 190, 40); g.fill();
     g.fillStyle = '#1a1206'; g.font = '800 104px Arial'; g.textAlign = 'center'; g.fillText('24', 205, 462);
@@ -203,7 +199,8 @@ export function buildScene(canvas, opts = {}) {
   // ---------- 7" monitor with camera UI ----------
   const mon = new THREE.Group(); mon.position.set(1.45, 1.62, 0.55); mon.rotation.set(-0.08, 0.95, 0); rig.add(mon);
   rbox(1.5, 0.92, 0.12, 0.05, bodyDark, 0, 0, 0, mon);
-  const uiTex = canvasTex(1280, 720, (g, w, h) => {
+  const uiTex = canvasTex(2560, 1440, (g, w, h) => {
+    g.scale(2, 2); w /= 2; h /= 2;
     const bg = g.createLinearGradient(0, 0, w, h); bg.addColorStop(0, '#1b2230'); bg.addColorStop(0.55, '#2a2018'); bg.addColorStop(1, '#0c0d10'); g.fillStyle = bg; g.fillRect(0, 0, w, h);
     const s = g.createRadialGradient(w * 0.55, h * 0.45, 10, w * 0.55, h * 0.45, 380); s.addColorStop(0, 'rgba(240,168,60,0.55)'); s.addColorStop(1, 'rgba(240,168,60,0)'); g.fillStyle = s; g.fillRect(0, 0, w, h);
     g.strokeStyle = 'rgba(255,255,255,0.85)'; g.lineWidth = 3;
@@ -231,17 +228,62 @@ export function buildScene(canvas, opts = {}) {
 
   // ---------- lights ----------
   const key = new THREE.DirectionalLight(0xfff1e2, 2.2); key.position.set(5, 8, 6); key.castShadow = true;
-  key.shadow.mapSize.set(2048, 2048); Object.assign(key.shadow.camera, { left: -6, right: 6, top: 6, bottom: -6 }); key.shadow.bias = -0.0003; key.shadow.normalBias = 0.02; key.shadow.radius = 8;
+  key.shadow.mapSize.set(4096, 4096); Object.assign(key.shadow.camera, { left: -6, right: 6, top: 6, bottom: -6 }); key.shadow.bias = -0.0003; key.shadow.normalBias = 0.02; key.shadow.radius = 8;
   scene.add(key);
   const rimA = new THREE.SpotLight(0xffa640, 28, 30, 0.45, 0.9, 1.2); rimA.position.set(-6, 5, -7); scene.add(rimA);
   const rimB = new THREE.SpotLight(0x88bbff, 22, 30, 0.45, 0.9, 1.2); rimB.position.set(7, 3, -5); scene.add(rimB);
   const front = new THREE.PointLight(0xdfe8ff, 4, 12, 1.6); front.position.set(0.8, 0.9, 8); scene.add(front);
 
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), new THREE.MeshStandardMaterial({ color: 0x0a0b0d, roughness: 0.75, metalness: 0.0 }));
-  floor.rotation.x = -Math.PI / 2; floor.position.y = -0.98; floor.receiveShadow = true; scene.add(floor);
+  // ---------- studio set: seamless cyclorama, light beams, haze dust, wall branding ----------
+  const studio = new THREE.Group(); scene.add(studio);
+  {
+    // cyc profile in (z, y): floor -> quarter curve -> back wall
+    const prof = []; const FY = -0.98, WZ = -11, R = 6;
+    for (let z = 40; z > WZ + R; z -= 2) prof.push([z, FY]);
+    for (let i = 0; i <= 24; i++) { const a = i / 24 * Math.PI / 2; prof.push([WZ + R - Math.sin(a) * R, FY + R - Math.cos(a) * R]); }
+    for (let y = FY + R + 2; y <= 40; y += 4) prof.push([WZ, y]);
+    const xs = 40, W2 = 60, pos = [], uv = [], idx = [];
+    prof.forEach(([z, y], j) => { for (let i = 0; i <= xs; i++) { pos.push(-W2 + i / xs * W2 * 2, y, z); uv.push(i / xs, j / (prof.length - 1)); } });
+    for (let j = 0; j < prof.length - 1; j++) for (let i = 0; i < xs; i++) { const a0 = j * (xs + 1) + i, b0 = a0 + xs + 1; idx.push(a0, a0 + 1, b0, a0 + 1, b0 + 1, b0); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
+    const cyc = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: 0x121317, roughness: 0.7, metalness: 0.1, envMapIntensity: 0.25 }));
+    cyc.receiveShadow = true; studio.add(cyc);
+  }
+  // volumetric light beams (additive cones fading along their length)
+  const beamTex = canvasTex(64, 256, (c, w, h) => { const gr = c.createLinearGradient(0, h, 0, 0); gr.addColorStop(0, 'rgba(255,255,255,0)'); gr.addColorStop(0.6, 'rgba(255,255,255,0.35)'); gr.addColorStop(1, 'rgba(255,255,255,1)'); c.fillStyle = gr; c.fillRect(0, 0, w, h); }, false);
+  const beamMat = (color, op) => new THREE.MeshBasicMaterial({ color, map: beamTex, transparent: true, opacity: op, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false });
+  const aimBeam = (color, op, from, to) => {
+    const A = new THREE.Vector3(...from), B = new THREE.Vector3(...to), d = A.clone().sub(B), L = d.length() + 1.5;
+    const m = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 4.2, L, 64, 1, true), beamMat(color, op));
+    m.position.copy(A.clone().add(B).multiplyScalar(0.5)); m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()); studio.add(m); return m;
+  };
+  const standMat = new THREE.MeshStandardMaterial({ color: 0x1a1b1f, metalness: 0.7, roughness: 0.4 });
+  const lightStand = (pos, aim, glow, op) => {
+    const g = new THREE.Group(); g.position.set(pos[0], 0, pos[2]); studio.add(g);
+    const H = pos[1];
+    for (let i = 0; i < 3; i++) { const a = i / 3 * Math.PI * 2; const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 1.6, 8), standMat); leg.position.set(Math.cos(a) * 0.45, -0.35, Math.sin(a) * 0.45); leg.lookAt(0, 0.4, 0); leg.rotateX(Math.PI / 2); g.add(leg); }
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, H + 0.6, 12), standMat); pole.position.y = (H - 0.6) / 2 - 0.2; g.add(pole);
+    const head = new THREE.Group(); head.position.y = H; g.add(head); head.lookAt(new THREE.Vector3(aim[0] - pos[0], aim[1], aim[2] - pos[2]));
+    const boxM = new THREE.Mesh(new RoundedBoxGeometry(2.0, 1.4, 0.9, 3, 0.06), new THREE.MeshStandardMaterial({ color: 0x0e0f12, roughness: 0.8 })); boxM.position.z = -0.45; head.add(boxM);
+    const face = new THREE.Mesh(new THREE.PlaneGeometry(1.86, 1.26), new THREE.MeshBasicMaterial({ color: new THREE.Color(glow).multiplyScalar(op), toneMapped: false })); face.position.z = 0.01; head.add(face);
+    aimBeam(glow, 0.016, [pos[0], H, pos[2]], aim);
+  };
+  lightStand([-6.3, 4.3, -3.6], [0, 0.3, 0], 0xffb873, 0.7);
+  lightStand([6.5, 4.0, -4.2], [0, 0.3, 0], 0x9fc3ff, 0.5);
+  // warm pool of light on the cyc behind the camera
+  const pool = new THREE.SpotLight(0xffb066, 60, 40, 0.42, 1, 1.4); pool.position.set(0, 9, 6); pool.target.position.set(0, 2.5, -11); scene.add(pool, pool.target);
+  // floating dust in the beams
+  const dustN = 700, dpos = new Float32Array(dustN * 3), dseed = new Float32Array(dustN);
+  for (let i = 0; i < dustN; i++) { dpos[i * 3] = (Math.random() - 0.5) * 18; dpos[i * 3 + 1] = -0.8 + Math.random() * 9; dpos[i * 3 + 2] = (Math.random() - 0.5) * 14 - 1; dseed[i] = Math.random() * 6.28; }
+  const dg = new THREE.BufferGeometry(); dg.setAttribute('position', new THREE.BufferAttribute(dpos, 3));
+  const dotTex = canvasTex(64, 64, (c) => { const gr = c.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = gr; c.fillRect(0, 0, 64, 64); });
+  const dust = new THREE.Points(dg, new THREE.PointsMaterial({ map: dotTex, size: 0.05, color: 0xffd9a8, transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending, sizeAttenuation: true }));
+  studio.add(dust);
+  const dustBase = dpos.slice();
 
   // ---------- post ----------
-  const composer = new EffectComposer(renderer);
+  const rt = new THREE.WebGLRenderTarget(1, 1, { samples: 4, type: THREE.HalfFloatType });
+  const composer = new EffectComposer(renderer, rt);
   composer.addPass(new RenderPass(scene, cam));
   const bloom = new UnrealBloomPass(new THREE.Vector2(512, 512), 0.3, 0.5, 0.93); composer.addPass(bloom);
   composer.addPass(new OutputPass());
@@ -252,41 +294,54 @@ export function buildScene(canvas, opts = {}) {
   });
   composer.addPass(vignette);
 
-  // ---------- animation ----------
+  // ---------- animation: intro spin, then drag-to-rotate (no scroll coupling) ----------
   const lerp = (a, b, t) => a + (b - a) * t;
   const ease = t => t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
-  let progress = 0, mx = 0, my = 0, time = 0, introT = 0, introDone = false;
-  const INTRO = 3.6;
-  const target = new THREE.Vector3();
   const easeOut = t => 1 - Math.pow(1 - t, 3);
+  let time = 0, introT = 0, introDone = false;
+  const INTRO = 3.6, BASE_YAW = -1.12;
+  let yaw = 0, pitch = 0.14, vYaw = 0, vPitch = 0, dragging = false;
+  const target = new THREE.Vector3();
   function resize(w, h) { renderer.setSize(w, h, false); composer.setSize(w, h); cam.aspect = w / h; cam.updateProjectionMatrix(); }
   function frame(dt = 1 / 60) {
     time += dt;
     if (!introDone) { introT += dt; if (introT >= INTRO) { introT = INTRO; introDone = true; } }
     const it = introT / INTRO;
-    // intro: flies in from deep back while doing one full 360 turn, eased in/out, settles on the 24 FRAMES side
     const spin = ease(Math.min(1, it));
-    rig.rotation.y = -Math.PI * 2 * (1 - spin);
     const fly = easeOut(Math.min(1, it / 0.75));
-    const settle = introDone ? 1 : 0;
-    const p = ease(Math.min(1, Math.max(0, progress)));
+    if (!dragging) { yaw += vYaw; pitch += vPitch; vYaw *= 0.93; vPitch *= 0.9; }
+    pitch = Math.min(0.75, Math.max(-0.02, pitch));
+    const idle = introDone && !dragging ? Math.sin(time * 0.35) * 0.025 : 0;
+    rig.rotation.y = BASE_YAW - Math.PI * 2 * (1 - spin) + yaw + idle;
     const narrow = cam.aspect < 0.9;
-    const live = (1 - p) * (introDone ? 1 : Math.max(0, (it - 0.85) / 0.15));
-    const az = lerp(narrow ? 1.05 : 1.12, 0.0, p) + mx * 0.12 * live + Math.sin(time * 0.3) * 0.03 * live;
-    const el = lerp(0.14, 0.02, p) + my * 0.05 * live;
-    const dist = lerp(narrow ? 29 : 17, 4.1, p);
-    scene.fog.near = dist + 4; scene.fog.far = dist + 20;
-    target.set(lerp(0, lensX, p), lerp(narrow ? midY - 0.4 : midY + 0.9, 0.2, p), lerp(0, lensZ, p));
-    if (narrow) { const k = 0.55 * (1 - p); target.x -= Math.cos(az) * k; target.z += Math.sin(az) * k; }
-    cam.position.set(target.x + Math.sin(az) * Math.cos(el) * dist, target.y + Math.sin(el) * dist, target.z + Math.cos(az) * Math.cos(el) * dist);
+    const dist = narrow ? 31 : 16.5;
+    target.set(narrow ? -0.3 : 0, narrow ? midY - 0.35 : midY + 0.75, 0);
+    cam.position.set(0, target.y + Math.sin(pitch) * dist, Math.cos(pitch) * dist);
     cam.lookAt(target);
-    const away = cam.position.clone().sub(target).normalize().multiplyScalar(-22 * (1 - fly));
-    rig.position.set(away.x, 0.2 + away.y * 0.3, away.z);
-    focusGear.rotation.y = p * 3; irisGear.rotation.y = -p * 2; ffw.rotation.x = p * 6; disc.rotation.z = -p * 6;
-    blades.rotation.z = p * 0.6; blades.scale.setScalar(1 + p * 0.25);
+    rig.position.set(0, 0.2, -24 * (1 - fly));
+    rig.position.y += (1 - fly) * 1.0;
+    // dust drift
+    const pa = dust.geometry.attributes.position.array;
+    for (let i = 0; i < dustN; i++) { pa[i * 3] = dustBase[i * 3] + Math.sin(time * 0.15 + dseed[i]) * 0.35; pa[i * 3 + 1] = dustBase[i * 3 + 1] + Math.sin(time * 0.11 + dseed[i] * 2) * 0.25; }
+    dust.geometry.attributes.position.needsUpdate = true;
     red.emissiveIntensity = 1.6 + Math.sin(time * 4) * 0.9;
     vignette.uniforms.t.value = time % 10;
     composer.render();
   }
-  return { renderer, scene, resize, frame, setIntro(t) { introT = t; introDone = t >= INTRO; }, introDone: () => introDone, INTRO, setProgress(p) { progress = p; }, setMouse(x, y) { mx = x; my = y; }, THREE };
+  // pointer: hold + drag to rotate. Touch: horizontal drag rotates, vertical swipe still scrolls the page.
+  function bindDrag(el) {
+    let px = 0, py = 0, id = null, lock = null;
+    el.addEventListener('pointerdown', e => { id = e.pointerId; px = e.clientX; py = e.clientY; lock = e.pointerType === 'mouse' ? 'both' : null; dragging = e.pointerType === 'mouse'; if (dragging) el.setPointerCapture(id); el.classList.add('grab'); });
+    el.addEventListener('pointermove', e => {
+      if (e.pointerId !== id) return;
+      const dx = e.clientX - px, dy = e.clientY - py;
+      if (!lock) { if (Math.abs(dx) > 6 && Math.abs(dx) > Math.abs(dy)) { lock = 'x'; dragging = true; el.setPointerCapture(id); } else if (Math.abs(dy) > 6) { id = null; el.classList.remove('grab'); return; } else return; }
+      px = e.clientX; py = e.clientY;
+      const k = 0.008; vYaw = dx * k * 0.35; yaw += dx * k;
+      if (lock === 'both') { pitch += dy * k * 0.6; vPitch = dy * k * 0.2; }
+    });
+    const up = e => { if (e.pointerId !== id) return; id = null; dragging = false; el.classList.remove('grab'); };
+    el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
+  }
+  return { renderer, scene, resize, frame, bindDrag, setIntro(t) { introT = t; introDone = t >= INTRO; }, introDone: () => introDone, INTRO, setYaw(y, p) { yaw = y; if (p !== undefined) pitch = p; }, THREE };
 }
